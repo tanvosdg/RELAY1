@@ -49,9 +49,17 @@ function post(o) {
   try { parent.postMessage(o, '*'); } catch (e) {}
 }
 
+/* Tat phu de: YouTube co the tu bat theo cai dat tai khoan du da dat cc_load_policy:0 */
+var ccN = 0;
+function noCC() {
+  try { yt.unloadModule('captions'); } catch (e) {}
+  try { yt.unloadModule('cc'); } catch (e) {}
+  try { yt.setOption('captions', 'track', {}); } catch (e) {}
+}
+
 function onYouTubeIframeAPIReady() {
   var vars = { autoplay: 1, controls: 0, rel: 0, modestbranding: 1, playsinline: 1,
-               iv_load_policy: 3, disablekb: 1, fs: 0, cc_load_policy: 0 };
+               iv_load_policy: 3, disablekb: 1, fs: 0, cc_load_policy: 0, cc_lang_pref: 'xx' };
   if (isHttp) vars.origin = location.origin;
   else vars.widget_referrer = 'https://www.youtube.com/';
   yt = new YT.Player('p', {
@@ -61,15 +69,18 @@ function onYouTubeIframeAPIReady() {
     events: {
       onReady: function () {
         ready = true;
+        noCC();
         post({ ev: 'api' });
         if (pend) { var a = pend; pend = null; kLoad(a.id, a.key, a.start, a.q); }
       },
       onStateChange: function (e) {
+        if (e.data === 1 || e.data === 3) { noCC(); setTimeout(noCC, 1500); }
         if (e.data === 0) post({ ev: 'ended', key: key });
         else if (e.data === 1) { post({ ev: 'state', key: key, st: 'playing' }); forceQ(true); }
         else if (e.data === 2) post({ ev: 'state', key: key, st: 'paused' });
         else if (e.data === 3) post({ ev: 'state', key: key, st: 'buffering' });
       },
+      onApiChange: function () { noCC(); },      // module phu de nap xong (bat dong bo) -> tat ngay
       onError: function (e) { post({ ev: 'error', key: key, a: e.data }); }
     }
   });
@@ -85,6 +96,7 @@ function kLoad(id, k, s, q) {
   if (!timer) {
     timer = setInterval(function () {
       try {
+        if (++ccN % 4 === 0) noCC();   // 2 giay/lan: YouTube hay tu bat lai phu de
         var d = yt.getDuration();
         forceQ(false);
         post({ ev: 'pos', key: key, a: Math.round(yt.getCurrentTime() * 1000), b: isNaN(d) ? 0 : Math.round(d * 1000),
